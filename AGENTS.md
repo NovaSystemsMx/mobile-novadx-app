@@ -102,3 +102,14 @@ documento cada vez que se pida publicar una nueva versión.**
   ramas ya fusionadas (`feature/multiple-videos-per-post`,
   `fix/video-card-labels`, `hotfix/twimg-tag-403-download` y `main`). Solo
   existe la rama local `master`.
+
+---
+
+## Knowledge graphs
+
+- [Code graph](.codegraph/graph.json) — consultar con la skill `agents-graphify` (`codegraph` MCP).
+- [Docs graph](.docgraph/docs.json) — consultar con la skill `agents-graphify` (`docgraph` MCP).
+
+Invoca la skill `agents-graphify` regularmente (antes de preguntas de arquitectura
+o impacto y tras cambios significativos de código o documentación) para que
+`update`/`doc_index` refresquen estos grafos y no queden obsoletos.

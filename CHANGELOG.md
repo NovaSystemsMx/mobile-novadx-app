@@ -7,7 +7,7 @@ versiones `MAJOR.MINOR.PATCH+BUILD` (`pubspec.yaml`).
 > [!NOTE]
 > Los cambios en progreso se agrupan bajo `Unreleased`. Al publicar el release,
 > ese encabezado se renombra con la versión correspondiente (por ejemplo
-> `v0.2.4`) y se crea el tag del mismo nombre en GitHub.
+> `v0.2.5`) y se crea el tag del mismo nombre en GitHub.
 
 ---
 

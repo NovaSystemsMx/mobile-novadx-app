@@ -1,6 +1,9 @@
-# NovaDX
+<h1 align="center">
+  <img src="assets/logo/novadx_1024.png" width="160" alt="Logo de NovaDX"><br>
+  NovaDX
+</h1>
 
-> **Descargador de videos de X (Twitter) con estilo terminal** — Pega el link, se resuelve solo y descarga el MP4 a `Movies/NovaDX` visible en galería. Stack: Flutter + Android DownloadManager + `api.fxtwitter.com`.
+> **Descargador de videos de X (Twitter) con estilo terminal** — Pega el link, se resuelve solo y descarga el MP4 a `Movies/NovaDX` visible en galería. Stack: Flutter + Android DownloadManager + `api.fxtwitter.com` (con fallback a `api.vxtwitter.com`).
 
 ---
 
@@ -60,8 +63,8 @@ mobile-novadx-app/
 │   ├── screens/
 │   │   └── home_screen.dart      # Input link, debounce, estados globales + descarga por video (idle/downloading/done/error)
 │   ├── services/
-│   │   ├── x_video_resolver.dart # looksLikeXUrl(), resolveAll()/resolve() vía https://api.fxtwitter.com/<path>
-│   │   ├── twimg_url.dart        # Quita ?tag= de los mp4 de video.twimg.com (evita 403)
+│   │   ├── x_video_resolver.dart # looksLikeXUrl(), cleanUrl(), resolveAll()/resolve() vía api.fxtwitter.com + fallback api.vxtwitter.com
+│   │   ├── twimg_url.dart        # Quita todos los parámetros/fragmentos de URLs twimg (evita 403)
 │   │   ├── video_downloader.dart # Descarga http con progreso (uso web/fallback), saveBytes por plataforma
 │   │   ├── gallery_downloader.dart # MethodChannel novadx/gallery: enqueue/query/cancel/open/share
 │   │   ├── saver_native.dart     # Temporal + MediaStore Movies/NovaDX (Android Q+) o dir externo
@@ -185,7 +188,7 @@ Nombre de archivo: `x_<statusId>.mp4` para un solo video; `x_<statusId>_1.mp4`, 
 
 ```text
 input link
-  -> XVideoResolver.looksLikeXUrl()  // ^https?://(www.)?(twitter|x).com/.../status/\d+
+  -> XVideoResolver.looksLikeXUrl()  // https?://(www.|mobile.)?(twitter|x).com/<usuario|i/web>/status/\d+
   -> GET https://api.fxtwitter.com/<usuario>/status/<id>  (timeout 20s, UA: downloader_x/1.0)
   -> si falla: GET https://api.vxtwitter.com/<usuario>/status/<id>
      -> media_extended[type=video|gif].url  // una sola variante mp4 por video
@@ -223,15 +226,17 @@ curl https://api.fxtwitter.com/nasa/status/1234567890
 }
 ```
 
-La app elige `720.mp4` (mayor bitrate) para cada video del array. Si `videos` trae 4 entradas, aparecen las 4. Las entradas sin URL mp4 válida se ignoran; si ninguna sirve, se muestra `No encontre una URL de video descargable.`.
+La app elige `720.mp4` (mayor bitrate) para cada video del array. Cada entrada con una URL mp4 válida genera una card; las entradas sin mp4 se ignoran y, si ninguna sirve, se muestra `No encontre una URL de video descargable.`. Con el fallback de vxtwitter se usa `media_extended` (`video`/`gif`) y su único mp4 por entrada.
 
 Errores conocidos (mensajes en español en UI):
 
 - `El enlace no parece un post de X...`
 - `No pude identificar el id del post...`
-- `El post no existe o fue eliminado.` (404)
+- `El post no existe o fue eliminado.` (404 en ambos extractores)
 - `Este post no contiene ningun video.`
 - `No pude conectar con el servicio de extraccion.` (timeout/red)
+- `El servicio respondio con estado <N>.` / `La respuesta del servicio no fue valida.`
+- `El post no contiene datos utilizables.`
 
 ---
 
@@ -281,15 +286,15 @@ python tool/apk_server.py
 
 - Sin API keys en cliente; extractor público vía HTTPS.
 - `User-Agent: downloader_x/1.0` fijo en `GET` y `HEAD` de Dart; en `DownloadManager` se envía User-Agent de navegador móvil + `Referer: https://x.com/`.
-- Las URLs de descarga pasan por `TwimgUrl.clean()` (sin ningún parámetro de consulta) tanto en el resolver como en los downloaders.
+- Las URLs de hosts `twimg.com` pasan por `TwimgUrl.clean()` (sin ningún parámetro de consulta ni fragmento) tanto en el resolver como en los downloaders; las URLs de otros hosts se dejan intactas.
 - Firma: `storeFile`, `storePassword`, `keyAlias`, `keyPassword` solo en `android/key.properties` local.
-- Ignorados: `/build/`, `android/key.properties`, `**/*.jks`, `**/*.keystore`, `**/*.p12`, `**/*.pepk`, `app.*.symbols`, `app.*.map.json`.
+- Ignorados: `/build/`, `android/key.properties`, `**/key.properties`, `**/*.jks`, `**/*.keystore`, `**/*.p12`, `**/*.pepk`, `app.*.symbols`, `app.*.map.json`.
 
 ---
 
 ## Changelog
 
-El historial de cambios vive en [`CHANGELOG.md`](CHANGELOG.md), con los cambios pendientes bajo `Unreleased` y las versiones publicadas identificadas por tag.
+El historial de cambios vive en [`CHANGELOG.md`](CHANGELOG.md), con las versiones publicadas identificadas por tag y los cambios en curso bajo `Unreleased`.
 
 ---
 
@@ -301,5 +306,9 @@ El historial de cambios vive en [`CHANGELOG.md`](CHANGELOG.md), con los cambios 
 - **El post no resuelve pero el enlace es válido**: los extractores públicos pueden rate-limitar o no tener acceso a posts NSFW sin sesión; espera un momento o prueba otro post.
 - **APK no instala tras activar R8**: deja `isMinifyEnabled=false`, `isShrinkResources=false` (estado actual).
 - **`key.properties` ausente**: el build firma con `debug`; es intencional para pruebas locales.
-- **No aparece en galería (Android <10)**: requiere `MediaScannerConnection.scanFile` (ya implementado en `saveVideoToGallery` legacy).
+- **No aparece en galería (Android <10)**: la ruta principal usa `DownloadManager.setDestinationInExternalPublicDir` y la de bytes usa `MediaScannerConnection.scanFile` en `saveVideoToGallery` (legacy).
 - **Clipboard vacío al abrir**: en desktop/web `Clipboard.getData` puede lanzar; la app lo ignora por diseño.
+
+---
+
+Hecho con ♥ por [Ivan Madera](https://github.com/IvanMadera), desde [NovaSystemsMx](https://github.com/NovaSystemsMx).
