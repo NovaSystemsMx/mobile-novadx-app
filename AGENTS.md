@@ -94,8 +94,9 @@ documento cada vez que se pida publicar una nueva versión.**
 
 ## Estado de referencia
 
-- Última versión publicada: **v0.2.4** (`0.2.4+6`), commit `e44abaf`,
-  2026-11-23. Tags publicados: `v0.2.3`, `v0.2.4`.
+- Última versión publicada: **v0.2.5** (`0.2.5+7`), commit `7bcb2b7`,
+  2026-12-27 (fallback a vxtwitter para posts NSFW). Tags publicados:
+  `v0.2.3`, `v0.2.4`, `v0.2.5`.
 - `master` y los tags apuntan al mismo commit; árbol limpio tras la publicación.
 - El 2026-11-23 se eliminaron localmente, a petición del usuario, todas las
   ramas ya fusionadas (`feature/multiple-videos-per-post`,
