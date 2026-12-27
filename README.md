@@ -25,7 +25,7 @@
 
 ## Descripción general
 
-NovaDX (`downloader_x`, v`0.2.4+6`) resuelve todos los MP4 de un post de X sin API keys y los descarga en segundo plano aunque salgas de la app.
+NovaDX (`downloader_x`, v`0.2.5+7`) resuelve todos los MP4 de un post de X sin API keys y los descarga en segundo plano aunque salgas de la app.
 
 Capacidades verificadas en código:
 
@@ -37,6 +37,7 @@ Capacidades verificadas en código:
 - *Barras del sistema en negro*: `SystemChrome.setSystemUIOverlayStyle` en `main.dart` (status + navigation en `AppColors.background`, iconos claros, `systemNavigationBarContrastEnforced: false`) para modo oscuro/HyperOS.
 - *Autofill desde portapapeles* y *texto compartido* desde X u otra app (`Intent.ACTION_SEND`, `getSharedText`).
 - *Mejor variante por bitrate*: filtra `content_type` con `mp4` y elige el mayor `bitrate`, con fallback a `video.url`.
+- *Fallback para posts sensibles/NSFW*: si `api.fxtwitter.com` falla (X bloquea esos posts para cuentas sin sesión), se reintenta con `api.vxtwitter.com` leyendo `media_extended` (`video`/`gif`) y limpiando la URL igual que en el caso principal (`lib/services/x_video_resolver.dart`).
 - *Posts con varios videos*: `XVideoResolver.resolveAll()` devuelve **todos** los mp4 del post (X permite hasta 4), con la mejor variante de cada uno. La UI muestra una card completa por video (misma distribución que el caso individual) con su propia descarga y botones globales **Descargar todos** / **Cancelar todos**: las descargas corren en paralelo, cada una con su id de `DownloadManager` y su progreso. `resolve()` queda como atajo al primero.
 - *Limpieza total de parámetros en descarga*: X y extractores agregan parámetros (`?tag=NN`, `?p=...`, etc.) a los mp4 y el CDN responde `403 Unauthorized` o rechaza la URL. `TwimgUrl.clean()` remueve todos los parámetros de consulta antes de descargar (`lib/services/twimg_url.dart`).
 - *Descarga en segundo plano* con `DownloadManager` del sistema, notificación `VISIBILITY_VISIBLE_NOTIFY_COMPLETED`, destino `Movies/NovaDX/x_<id>.mp4` (o `x_<id>_<n>.mp4` si el post trae varios videos).
@@ -98,7 +99,7 @@ mobile-novadx-app/
 | **Lints** | `flutter_lints` | `^6.0.0` |
 | **Test** | `flutter_test` | SDK |
 | **Android** | Gradle + Kotlin, `compileSdk`/`targetSdk` de Flutter, Java/Kotlin 17 | ver `android/app/build.gradle.kts` |
-| **Extractor** | `api.fxtwitter.com` (JSON público, sin keys) | externo |
+| **Extractor** | `api.fxtwitter.com` (principal) + `api.vxtwitter.com` (fallback NSFW), JSON público sin keys | externo |
 | **Fuente** | ArchivoBlack | `assets/fonts/ArchivoBlack-Regular.ttf` |
 
 ---
@@ -186,6 +187,8 @@ Nombre de archivo: `x_<statusId>.mp4` para un solo video; `x_<statusId>_1.mp4`, 
 input link
   -> XVideoResolver.looksLikeXUrl()  // ^https?://(www.)?(twitter|x).com/.../status/\d+
   -> GET https://api.fxtwitter.com/<usuario>/status/<id>  (timeout 20s, UA: downloader_x/1.0)
+  -> si falla: GET https://api.vxtwitter.com/<usuario>/status/<id>
+     -> media_extended[type=video|gif].url  // una sola variante mp4 por video
   -> tweet.media.videos[*].variants  // por CADA video: filtra mp4, max bitrate
   -> TwimgUrl.clean(url)             // quita todos los parametros (?tag, ?p, etc. Si no, CDN responde 403)
   -> List<ResolvedVideo>(downloadUrl, index, thumbnailUrl, width, height, bitrate)
@@ -293,9 +296,9 @@ El historial de cambios vive en [`CHANGELOG.md`](CHANGELOG.md), con los cambios 
 ## Troubleshooting
 
 - **No resuelve**: verifica formato `.../status/<solo-dígitos>`. Los links `x.com/i/status` o con formato inválido no matchean el regex. Los parámetros normales (`?p=...`, `?s=...`) se limpian automáticamente.
-- **404 del extractor**: post eliminado/privado o `api.fxtwitter.com` caído; reintenta.
+- **404 del extractor**: post eliminado/privado o `api.fxtwitter.com` caído; la app reintenta automáticamente con `api.vxtwitter.com` (útil en posts sensibles/NSFW). Si ambos fallan, reintenta más tarde.
 - **La descarga falla con 403 / "Unauthorized"**: X rechaza los mp4 que llevan parámetros (`?tag=NN`, `?p=...`). La app ya los limpia por completo con `TwimgUrl.clean()`; si vuelve a pasar, revisa que la URL final no incluya parámetros de consulta.
-- **El post no resuelve pero el enlace es válido**: `api.fxtwitter.com` puede rate-limitar; espera un momento o prueba otro post.
+- **El post no resuelve pero el enlace es válido**: los extractores públicos pueden rate-limitar o no tener acceso a posts NSFW sin sesión; espera un momento o prueba otro post.
 - **APK no instala tras activar R8**: deja `isMinifyEnabled=false`, `isShrinkResources=false` (estado actual).
 - **`key.properties` ausente**: el build firma con `debug`; es intencional para pruebas locales.
 - **No aparece en galería (Android <10)**: requiere `MediaScannerConnection.scanFile` (ya implementado en `saveVideoToGallery` legacy).

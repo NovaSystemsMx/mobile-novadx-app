@@ -83,14 +83,35 @@ class XVideoResolver {
 
   /// Reescribe cualquier enlace de x.com/twitter.com hacia el host del
   /// servicio de extraccion, preservando la ruta del status.
-  Uri _buildApiUri(String rawUrl) {
+  Uri _buildApiUri(String rawUrl, {String host = 'api.fxtwitter.com'}) {
     final uri = Uri.parse(cleanUrl(rawUrl));
-    // api.fxtwitter.com respeta la misma ruta /usuario/status/id
+    // Ambos extractores respetan la misma ruta /usuario/status/id
     return Uri(
       scheme: 'https',
-      host: 'api.fxtwitter.com',
+      host: host,
       path: uri.path,
     );
+  }
+
+  Future<({int status, Map<String, dynamic>? json})?> _fetchJson(
+    Uri apiUri,
+  ) async {
+    http.Response res;
+    try {
+      res = await _client
+          .get(apiUri, headers: {'User-Agent': 'downloader_x/1.0'})
+          .timeout(const Duration(seconds: 20));
+    } catch (_) {
+      return null;
+    }
+    try {
+      return (
+        status: res.statusCode,
+        json: jsonDecode(res.body) as Map<String, dynamic>?,
+      );
+    } catch (_) {
+      return (status: res.statusCode, json: null);
+    }
   }
 
   /// Mejor variante mp4 de un video, medida por bitrate.
@@ -118,45 +139,21 @@ class XVideoResolver {
     return (url: url, bitrate: bestBitrate > 0 ? bestBitrate : null);
   }
 
-  /// Resuelve **todos** los videos de un post (X permite hasta 4),
-  /// eligiendo la mejor variante mp4 de cada uno.
-  Future<List<ResolvedVideo>> resolveAll(String rawUrl) async {
-    final cleanedUrl = cleanUrl(rawUrl);
-    if (!looksLikeXUrl(cleanedUrl)) {
-      throw XResolverException(
-        'El enlace no parece un post de X. Debe verse como '
-        'https://x.com/usuario/status/123...',
-      );
-    }
-    if (_extractStatusId(cleanedUrl) == null) {
-      throw XResolverException('No pude identificar el id del post en el enlace.');
-    }
-
-    final apiUri = _buildApiUri(cleanedUrl);
-
-    http.Response res;
-    try {
-      res = await _client.get(
-        apiUri,
-        headers: {'User-Agent': 'downloader_x/1.0'},
-      ).timeout(const Duration(seconds: 20));
-    } catch (_) {
+  Future<List<ResolvedVideo>> _resolveFromFxTwitter(Uri apiUri) async {
+    final res = await _fetchJson(apiUri);
+    if (res == null) {
       throw XResolverException('No pude conectar con el servicio de extraccion.');
     }
-
-    if (res.statusCode == 404) {
+    if (res.status == 404) {
       throw XResolverException('El post no existe o fue eliminado.');
     }
-    if (res.statusCode != 200) {
+    if (res.status != 200) {
       throw XResolverException(
-        'El servicio respondio con estado ${res.statusCode}.',
+        'El servicio respondio con estado ${res.status}.',
       );
     }
-
-    Map<String, dynamic> json;
-    try {
-      json = jsonDecode(res.body) as Map<String, dynamic>;
-    } catch (_) {
+    final json = res.json;
+    if (json == null) {
       throw XResolverException('La respuesta del servicio no fue valida.');
     }
 
@@ -196,6 +193,64 @@ class XVideoResolver {
       throw XResolverException('No encontre una URL de video descargable.');
     }
     return resolved;
+  }
+
+  /// Fallback para posts que FxTwitter no puede leer (p. ej. filtros NSFW
+  /// de X para cuentas sin sesion). vxtwitter entrega solo la mejor variante
+  /// por video en `media_extended`.
+  Future<List<ResolvedVideo>> _resolveFromVxTwitter(Uri apiUri) async {
+    final media = (await _fetchJson(apiUri))?.json?['media_extended']
+        as List<dynamic>?;
+    if (media == null) return const [];
+
+    final resolved = <ResolvedVideo>[];
+    for (final entry in media) {
+      if (entry is! Map<String, dynamic>) continue;
+      final type = entry['type']?.toString();
+      if (type != 'video' && type != 'gif') continue;
+      final url = entry['url'] as String?;
+      if (url == null || url.isEmpty) continue;
+      final size = entry['size'] as Map<String, dynamic>?;
+
+      resolved.add(
+        ResolvedVideo(
+          index: resolved.length,
+          downloadUrl: TwimgUrl.clean(url),
+          thumbnailUrl: entry['thumbnail_url'] as String?,
+          width: (size?['width'] as num?)?.toInt(),
+          height: (size?['height'] as num?)?.toInt(),
+        ),
+      );
+    }
+    return resolved;
+  }
+
+  /// Resuelve **todos** los videos de un post (X permite hasta 4),
+  /// eligiendo la mejor variante mp4 de cada uno.
+  Future<List<ResolvedVideo>> resolveAll(String rawUrl) async {
+    final cleanedUrl = cleanUrl(rawUrl);
+    if (!looksLikeXUrl(cleanedUrl)) {
+      throw XResolverException(
+        'El enlace no parece un post de X. Debe verse como '
+        'https://x.com/usuario/status/123...',
+      );
+    }
+    if (_extractStatusId(cleanedUrl) == null) {
+      throw XResolverException('No pude identificar el id del post en el enlace.');
+    }
+
+    XResolverException? fxError;
+    try {
+      return await _resolveFromFxTwitter(_buildApiUri(cleanedUrl));
+    } on XResolverException catch (e) {
+      fxError = e;
+    }
+
+    final vxVideos = await _resolveFromVxTwitter(
+      _buildApiUri(cleanedUrl, host: 'api.vxtwitter.com'),
+    );
+    if (vxVideos.isNotEmpty) return vxVideos;
+    throw fxError;
   }
 
   /// Compatibilidad con llamadas de un solo video: devuelve el primero.

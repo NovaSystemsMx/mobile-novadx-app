@@ -188,4 +188,44 @@ void main() {
     final first = await resolver.resolve('https://x.com/user/status/123');
     expect(first.downloadUrl, videos.first.downloadUrl);
   });
+
+  test('Usa vxtwitter como fallback si FxTwitter no resuelve el post', () async {
+    const vxBody = '''
+    {
+      "possibly_sensitive": true,
+      "media_extended": [
+        {"type": "photo", "url": "https://pbs.twimg.com/media/x.jpg"},
+        {"type": "video",
+         "url": "https://video.twimg.com/amplify_video/1/vid/a.mp4?tag=29",
+         "thumbnail_url": "https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg",
+         "size": {"width": 2160, "height": 3840}}
+      ]
+    }
+    ''';
+    final resolver = XVideoResolver(
+      client: MockClient((request) async {
+        if (request.url.host == 'api.vxtwitter.com') {
+          return http.Response(vxBody, 200);
+        }
+        return http.Response('{"code":404,"message":"NOT_FOUND"}', 404);
+      }),
+    );
+
+    final videos = await resolver.resolveAll(
+      'https://x.com/yonuchaan/status/2137146474051912110/video/1?s=19',
+    );
+
+    expect(videos, hasLength(1));
+    expect(videos.first.index, 0);
+    expect(
+      videos.first.downloadUrl,
+      'https://video.twimg.com/amplify_video/1/vid/a.mp4',
+    );
+    expect(videos.first.width, 2160);
+    expect(videos.first.height, 3840);
+    expect(
+      videos.first.thumbnailUrl,
+      'https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg',
+    );
+  });
 }

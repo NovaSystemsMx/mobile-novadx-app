@@ -11,6 +11,24 @@ versiones `MAJOR.MINOR.PATCH+BUILD` (`pubspec.yaml`).
 
 ---
 
+## v0.2.5 - 2026-12-27
+
+### Added
+
+- **Fallback a `api.vxtwitter.com`** cuando `api.fxtwitter.com` no puede
+  resolver un post (por ejemplo, posts marcados como sensibles/NSFW que X
+  bloquea para accesos sin sesión). Se lee `media_extended`, se filtran
+  `video`/`gif`, se aplica `TwimgUrl.clean()` y se conserva el mismo flujo de
+  cards y descarga en segundo plano.
+- Test con `MockClient` que verifica el fallback, el filtro de fotos y la
+  limpieza de parámetros en la URL del MP4.
+
+### Changed
+
+- Versión del proyecto actualizada a `0.2.5+7` en `pubspec.yaml` y `README.md`.
+
+---
+
 ## v0.2.4 - 2026-11-23
 
 ### Changed
