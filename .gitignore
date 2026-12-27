@@ -54,3 +54,7 @@ android/key.properties
 **/*.keystore
 **/*.p12
 **/*.pepk
+
+# Grafos de conocimiento locales (agents-graphify)
+.codegraph/
+.docgraph/
